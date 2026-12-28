@@ -133,7 +133,7 @@ const FEMN=["sonia","libby","maisie","hollie","bella","abbi","elsie","olivia","j
 const MALN=["ryan","thomas","alfie","elliot","ethan","noah","oliver","guy","davis","tony","jason","eric","andrew","brian","christopher","roger","steffan","brandon","jacob","william","darren","duncan","ken","neil","tim","connor","liam","prabhat","abeo","wayne","mitchell","james","george","mark","david","ravi","daniel","arthur","rishi","fred","alex","tom","aaron","gordon","lee","reed","rocko","eddy","grandpa","ralph","albert","junior","aditya","chilemba","elimu","luke","jack","harry","male","man","boy"];
 const reWord=a=>new RegExp("\\b("+a.join("|")+")\\b","i");
 const FEMR=reWord(FEMN), MALR=reWord(MALN);
-function vGender(v){const n=v.name.replace(/[()_\-]/g," ");if(/\bfemale\b/i.test(n))return"f";if(/\bmale\b/i.test(n))return"m";const f=FEMR.test(n),m=MALR.test(n);return f&&!m?"f":m&&!f?"m":"?"}
+function vGender(v){const k=(CFG().vg||{})[v.name];if(k)return k;const n=v.name.replace(/[()_\-]/g," ");if(/\bfemale\b/i.test(n))return"f";if(/\bmale\b/i.test(n))return"m";const f=FEMR.test(n),m=MALR.test(n);return f&&!m?"f":m&&!f?"m":"?"}
 const vQual=v=>/natural|neural|online|premium|enhanced|google/i.test(v.name)?1:0;
 const vReg=v=>(v.lang.replace("_","-").split("-")[1]||"").toUpperCase();
 /* Wer zuerst kommt, wählt zuerst – Hauptfiguren vorn */
@@ -153,10 +153,10 @@ function assignVoices(){VMAP={};const used={};const names=Object.keys(SPK()).sor
   if(best){VMAP[who]=best;used[best.name]=(used[best.name]||0)+1}})}
 if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
 function voiceOf(who){if(!voices.length)loadVoices();return VMAP[who]||null}
-function pitchOf(who){const base=VPITCH[who]||1,g=(CFG().pitch||1.1);const v=VMAP[who];
+function pitchOf(who){const sp=SPK()[who]||{};const vv=VMAP[who];const mis=vv&&sp.g==="f"&&vGender(vv)==="m";const base=(VPITCH[who]||1)*(mis&&sp.g==="f"?1.22:1),g=(CFG().pitch||1.1);const v=VMAP[who];
  /* Teilen sich zwei Figuren eine Stimme, wird der Unterschied in der Tonhöhe verstärkt */
  let shared=0;if(v)for(const k in VMAP)if(VMAP[k]===v)shared++;const spread=shared>1?(base-1)*1.4+1:base;
- return Math.max(.6,Math.min(1.5,spread*g))}
+ return Math.max(.6,Math.min(1.45,spread*g))}
 function voiceTable(){return Object.keys(SPK()).filter(w=>VORDER.includes(w)).sort((a,b)=>VORDER.indexOf(a)-VORDER.indexOf(b)).map(w=>{const cur=VMAP[w];const p=SPK()[w];
  return `<tr><td><b>${w}</b><br><small>${p.g==="f"?"♀":"♂"} ${p.lang}</small></td><td><select data-vm="${w}" style="max-width:240px"><option value="">automatisch${cur?" ("+cur.name.replace(/Microsoft |Google | Online \(Natural\)/g,"").slice(0,28)+")":""}</option>${voices.map(v=>`<option value="${v.name.replace(/"/g,"&quot;")}" ${(CFG().vmap||{})[w]===v.name?"selected":""}>${{f:"♀",m:"♂","?":"·"}[vGender(v)]} ${v.name.slice(0,40)} (${v.lang})</option>`).join("")}</select></td><td><button class="vt" data-vt="${w}" style="border:0;background:#F2A900;border-radius:50%;width:32px;height:32px">🔊</button></td></tr>`}).join("")}
 function bindVoiceTable(root,saveFn){root.querySelectorAll("[data-vm]").forEach(s=>s.onchange=()=>{const c=CFG();c.vmap=c.vmap||{};if(s.value)c.vmap[s.dataset.vm]=s.value;else delete c.vmap[s.dataset.vm];saveFn();assignVoices()});
@@ -165,6 +165,13 @@ function sayAs(text,who,level,end){if(!window.speechSynthesis){end&&end();return
  const p=SPK()[who]||{lang:"en-GB",g:"f"};const u=new SpeechSynthesisUtterance(text);const v=voiceOf(who);
  if(v){u.voice=v;u.lang=v.lang}else u.lang=p.lang;u.rate=(RATEOF(level))*(CFG().rate||1);u.pitch=pitchOf(who);
  u.onend=()=>end&&end();u.onerror=()=>end&&end();speechSynthesis.speak(u)}
+
+function markWrong(who,saveFn){const v=VMAP[who];const sp=SPK()[who];if(!v||!sp)return;const c=CFG();c.vg=c.vg||{};c.vg[v.name]=sp.g==="f"?"m":"f";if(c.vmap)delete c.vmap[who];saveFn&&saveFn();assignVoices()}
+function voiceLabel(who){const v=VMAP[who];if(!v)return "Standardstimme des Geräts";return v.name.replace(/Microsoft |Google | Online \(Natural\)/g,"").replace(/ - English.*$/,"")+" · "+v.lang}
+function voiceCheckRows(saveFn){return Object.keys(SPK()).filter(w=>VORDER.slice(0,10).includes(w)).sort((a,b)=>VORDER.indexOf(a)-VORDER.indexOf(b)).map(w=>{const p=SPK()[w];
+ return `<tr><td style="padding:4px 6px"><b>${w}</b> ${p.g==="f"?"♀":"♂"}<br><small style="color:#5B6675">${(p.city||"").replace(/[\u{1F1E6}-\u{1F1FF}]/gu,"")}</small></td><td style="padding:4px 6px;font-size:13px" data-vl="${w}">${voiceLabel(w)}</td><td style="padding:4px 6px;white-space:nowrap"><button data-vt="${w}" style="border:0;background:#F2A900;border-radius:50%;width:34px;height:34px">🔊</button> <button data-vw="${w}" style="border:2px solid #E3E7EE;background:#fff;border-radius:10px;padding:5px 9px">${p.g==="f"?"klingt männlich":"klingt weiblich"} → andere</button></td></tr>`}).join("")}
+function bindVoiceCheck(root,saveFn){root.querySelectorAll("[data-vt]").forEach(b=>b.onclick=()=>sayAs("Hello, this is "+b.dataset.vt+". Nice to meet you!",b.dataset.vt,"B1"));
+ root.querySelectorAll("[data-vw]").forEach(b=>b.onclick=()=>{const w=b.dataset.vw;markWrong(w,saveFn);root.querySelectorAll("[data-vl]").forEach(td=>td.textContent=voiceLabel(td.dataset.vl));sayAs("Hello, this is "+w+". Is this better?",w,"B1")})}
 
 function speak(text,who,level,end){if(!window.speechSynthesis){toast("Keine Sprachausgabe in diesem Browser.");end&&end();return}sayAs(text,who,level,end)}
 const lv=loadVoices;
@@ -227,11 +234,11 @@ function chars(){ app.innerHTML=`<h2>Wählen Sie Ihre Figur</h2><p>Ihre Figur be
  app.querySelectorAll(".char").forEach(e=>e.onclick=ev=>{if(ev.target.closest(".say"))return;st.char=e.dataset.c;st.name=$("#nm").value.trim();save();toast("Willkommen, "+char().name.split(" ")[0]+"!");location.hash="#/tower"});
  $("#nm").oninput=e=>{st.name=e.target.value.trim();save()} }
 function lobby(){ app.innerHTML=`<div class="play"><h2 style="margin-top:0">🎙️ Technik-Check in der Lobby</h2>
- <p><b>1. Stimmen testen.</b> Hören Sie die Akzente des Spiels. Am natürlichsten klingen sie in Microsoft Edge.</p><div class="row">${["Emma","Lena","James","Liam","Ben","Chloe","Priya","Ngozi","Wei Ling","Ravi"].map(w=>`<button class="btn sec" data-say="Hello, this is ${w}. Welcome to Corner Office!" data-who="${w}">🔊 ${w} <small>(${G.speakers[w].city}) ${G.speakers[w].g==="f"?"♀":"♂"}</small></button>`).join("")}</div><p style="font-size:14px;color:#5B6675">Stimme passt nicht? Unter ⚙️ → „Stimmen der Figuren“ lässt sich jede Figur von Hand zuordnen.</p>
+ <p><b>1. Stimmen testen.</b> Hören Sie jede Figur an. Klingt eine Stimme nicht passend (z. B. Emma zu tief), tippen Sie auf „→ andere“ – das Spiel merkt sich das für Ihr Gerät und nimmt eine andere Stimme. Am natürlichsten klingen die Stimmen in Microsoft Edge.</p><table id="vc" style="width:100%;border-collapse:collapse">${voiceCheckRows()}</table><p style="font-size:13px;color:#5B6675">Gefundene englische Stimmen auf diesem Gerät: ${voices.length}. Alle Zuordnungen auch unter ⚙️.</p>
  <p><b>2. Mikrofon testen.</b> Sagen Sie: <i>“Good morning, I'm ready for my first day.”</i></p><div class="row"><button class="mic" id="t">🎙️ Aufnehmen</button><audio controls id="ta" style="display:none"></audio></div><div id="tout"></div>
  <div class="note">Spracherkennung: ${SR?"in diesem Browser verfügbar ✅":"in diesem Browser nicht verfügbar – nutzen Sie Chrome, Edge oder Safari. Sie können trotzdem aufnehmen und sich selbst bewerten."}<br>Gefundene englische Stimmen auf diesem Gerät: ${voices.length||"(werden geladen …)"}</div>
  <a class="btn" href="${st.char?"#/tower":"#/chars"}">Weiter →</a></div>`;
- $("#t").onclick=()=>record($("#t"),8000,r=>{if(r.url){$("#ta").src=r.url;$("#ta").style.display="block"}const m=wordMatch("Good morning, I'm ready for my first day.",r.heard);$("#tout").innerHTML=r.useSR?`<p>Verstanden: „${esc(r.heard)||"…"}“ – <b>${m.score} %</b></p>`:"<p>Aufnahme fertig – hören Sie sie an.</p>"}) }
+ bindVoiceCheck($("#vc"),save);$("#t").onclick=()=>record($("#t"),8000,r=>{if(r.url){$("#ta").src=r.url;$("#ta").style.display="block"}const m=wordMatch("Good morning, I'm ready for my first day.",r.heard);$("#tout").innerHTML=r.useSR?`<p>Verstanden: „${esc(r.heard)||"…"}“ – <b>${m.score} %</b></p>`:"<p>Aufnahme fertig – hören Sie sie an.</p>"}) }
 function towerPage(){ if(!st.char){location.hash="#/chars";return} const c=char();
  app.innerHTML=`<div class="row" style="justify-content:space-between"><div class="row"><div class="av">${c.name[0]}<i>${c.flag}</i></div><div><b>${esc(c.name)}</b><br><span style="color:#5B6675">⚡ ${esc(c.perk)}</span></div></div><div class="badges">${G.levels.map(l=>`<span class="bdg ${lvPct(l.id)>=75?"on":""}">${l.icon} ${l.badge}</span>`).join("")}</div></div>
  <h2>Brightline Tower</h2><p>Wählen Sie eine Etage. Ab 75 % auf einer Etage geht der Lift eine Etage höher.</p>
@@ -338,11 +345,11 @@ function cert(){const c=char(),tot=Math.round(G.levels.reduce((s,l)=>s+lvPct(l.i
 $("#gear").onclick=()=>{lv();const acc=[["auto","Automatisch (Akzent der Person)"],["en-GB","British"],["en-US","American"],["en-IE","Irish"],["en-CA","Canadian"],["en-AU","Australian"],["en-IN","Indian"],["en-NG","Nigerian"],["en-SG","Singapore"]];const have=new Set(voices.map(v=>v.lang.replace("_","-")));
  modal(`<h3>⚙️ Einstellungen</h3><label>Sprechtempo <span id="rv">${Math.round(cfg.rate*100)} %</span></label><input type="range" min=".6" max="1.3" step=".05" value="${cfg.rate}" id="rt"><label>Stimmhöhe <span id="pv">${Math.round(cfg.pitch*100)} %</span> <small style="font-weight:400">(höher = heller; manche Online-Stimmen setzen das nur teilweise um)</small></label><input type="range" min=".8" max="1.4" step=".05" value="${cfg.pitch}" id="pt"><label>Akzent</label><select id="ac">${acc.map(([k,t])=>`<option value="${k}" ${cfg.accent===k?"selected":""}>${t}${k!=="auto"&&!have.has(k)?" (nicht auf diesem Gerät)":""}</option>`).join("")}</select>
  <label>Spracherkennung</label><select id="sr"><option value="ask" ${cfg.sr==="ask"?"selected":""}>beim ersten Sprechen fragen</option><option value="on" ${cfg.sr==="on"?"selected":""}>an (Online-Dienst des Browsers)</option><option value="off" ${cfg.sr==="off"?"selected":""}>aus – nur Aufnahme + Selbstbewertung</option></select>
- <label>Stimmen der Figuren</label><p style="font-size:13px;color:#5B6675;margin:2px 0">Jede Figur bekommt nach Möglichkeit eine eigene Stimme passenden Geschlechts (♀/♂). Klingt etwas falsch? Hier von Hand zuordnen.</p><table style="width:100%;font-size:14px">${voiceTable()}</table><button class="btn sec" id="vr" style="margin-top:6px">↺ Zuordnung zurücksetzen</button>
+ <label>Stimmen der Figuren</label><p style="font-size:13px;color:#5B6675;margin:2px 0">Jede Figur bekommt nach Möglichkeit eine eigene Stimme passenden Geschlechts (♀/♂). Klingt etwas falsch? Hier von Hand zuordnen.</p><table style="width:100%;font-size:14px">${voiceTable()}</table><p style="font-size:13px;margin:6px 0 2px"><b>Schnellkorrektur:</b></p><table id="vcs" style="width:100%;font-size:14px">${voiceCheckRows()}</table><button class="btn sec" id="vr" style="margin-top:6px">↺ Zuordnung zurücksetzen</button>
  <label><input type="checkbox" id="tc" ${cfg.teacher?"checked":""}> Lehrkraft-Modus: alle Etagen freischalten</label>
  <div class="row" style="margin-top:12px"><button class="btn" id="ts">🔊 Test</button><button class="btn sec" id="rs">Spielstand löschen</button><span class="sp"></span><button class="btn sec" id="cl">Schließen</button></div>`);
  $("#rt").oninput=e=>{cfg.rate=+e.target.value;$("#rv").textContent=Math.round(cfg.rate*100)+" %";save()};$("#sr").onchange=e=>{cfg.sr=e.target.value;save()};
- $("#pt").oninput=e=>{cfg.pitch=+e.target.value;$("#pv").textContent=Math.round(cfg.pitch*100)+" %";save()};bindVoiceTable($("#mbox"),save);$("#vr").onclick=()=>{cfg.vmap={};save();assignVoices();closeModal();$("#gear").click()};
+ $("#pt").oninput=e=>{cfg.pitch=+e.target.value;$("#pv").textContent=Math.round(cfg.pitch*100)+" %";save()};bindVoiceTable($("#mbox"),save);bindVoiceCheck($("#vcs"),save);$("#vr").onclick=()=>{cfg.vmap={};save();assignVoices();closeModal();$("#gear").click()};
  $("#ac").onchange=e=>{cfg.accent=e.target.value;save();assignVoices()};
  $("#tc").onchange=e=>{cfg.teacher=e.target.checked;save();route()};$("#ts").onclick=()=>speak("Welcome to the corner office!","James","B1");
  $("#rs").onclick=()=>{if(confirm("Wirklich alles löschen?")){st={char:null,best:{},xp:0,rep:0,name:""};save();closeModal();location.hash="#/"}};$("#cl").onclick=closeModal};
